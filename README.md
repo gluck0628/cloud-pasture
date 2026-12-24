@@ -9,6 +9,14 @@ sheep, choose your route between Summit Lodge, Pinewatch, Windmill Hill,
 Rainbow Meadow, Fordbridge, Shearhaven Barn and Festival Green, flip off
 ramps to rally the flock, and deliver every festival wool order before dusk.
 
+Six named ski routes link seven landmarks across one continuous valley:
+the Windmill Drop and Meadow Link funnel onto the Fordbridge deck, the
+Summit Run fords the river slowly, and lantern posts, wooden signposts
+and a festival-light beacon over your delivery point keep navigation a
+choice between destinations. Cottages, fences and hay bales make the
+landmarks lived-in hamlets under the northern snow peaks, and the valley
+map (M) mirrors the same terrain, routes and quest line.
+
 Desktop keyboard and mouse: A/D or arrows carve, W tucks, S brakes,
 SPACE jumps (hold A/D in the air to flip), E or click shears, M opens the
 valley map, P pauses.
@@ -17,4 +25,5 @@ Open `game/index.html` in any browser — static files, works offline.
 Or run `node serve.ts` and visit http://localhost:8080.
 
 MIT licensed. Built for make.fun "Make the best open world game"
-(2026-12-24 → 2026-12-27).
+(2026-12-24 → 2026-12-27):
+https://make.fun/bounty/best-open-world-game-20261224-0000
