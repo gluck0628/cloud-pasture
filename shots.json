@@ -1,18 +1,1 @@
-[
-  {
-    "name": "1-title.jpg",
-    "query": ""
-  },
-  {
-    "name": "2-level1.jpg",
-    "query": ""
-  },
-  {
-    "name": "3-level2.jpg",
-    "query": ""
-  },
-  {
-    "name": "4-action.jpg",
-    "query": ""
-  }
-]
+[{"name":"1-cover-windmill-run.jpg","query":"?shot=1"},{"name":"2-fordbridge-route.jpg","query":"?shot=2"},{"name":"3-meadow-flip.jpg","query":"?shot=3"},{"name":"4-valley-map.jpg","query":"?shot=4"}]
