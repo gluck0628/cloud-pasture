@@ -1,14 +1,10 @@
-// Cloud Pasture (云层牧场) — entrypoint (Node 22, standard library only).
-// An open-world herding game above a sea of clouds: six landmark islands
-// (Home Pasture, Rainbow Meadow, Cloud Falls, Windmill Hills, Star-Sand
-// Shore, Aurora Peak) joined by cloud bridges. Walk, glide on a cloak-wing
-// or ride the airship; call 12 cloud sheep whose wool takes rainbow colours
-// as they graze, gather star-sand and aurora shards, and race the flock
-// home before the storm. Day cycle, aurora nights, quest route and a
-// circular cloud map are always on screen. game/ is plain static files a
-// desktop browser loads offline (single index.html, no library, no network
-// request); this program copies game/ and screenshots/ to /output and
-// writes /output/dossier.json with the vendored make.fun library.
+// Wool Shear — entrypoint (Node 22, standard library only).
+// Tap a sheep to shear it; match 3 wool balls of the same color to fill
+// orders, and don't let the 7-slot basket fill without a match. game/ is
+// plain static files a browser loads offline (single index.html, no
+// library, no network request); this program copies game/ and
+// screenshots/ to /output and writes /output/dossier.json with the
+// vendored make.fun library.
 //
 // Serve locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
