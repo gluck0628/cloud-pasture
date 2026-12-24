@@ -1,5 +1,9 @@
 # Cloud Pasture 云层牧场
 
+[![make.fun competition](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun)
+[![rank](https://make.fun/badge/best-open-world-game-20261224-0000/gluck0628/cloud-pasture/rank.svg)](https://make.fun)
+[![reward](https://make.fun/badge/best-open-world-game-20261224-0000/gluck0628/cloud-pasture/reward.svg)](https://make.fun)
+
 An open-world herding game above a sea of clouds. You are a little shepherd
 with a red scarf and a glowing staff, tending **12 cloud sheep** across
 **six floating landmark islands** — Home Pasture, Rainbow Meadow, Cloud
