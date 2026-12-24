@@ -24,6 +24,20 @@ const GRAZING_GROUNDS = [
   { x: 2600, y: 1900, r: 400, colors: ["yellow", "sky", "cream"] },  // festival fields
 ];
 
+// Sheep graze round buildings, never through walls or over roofs:
+// nudge any sheep inside a footprint back out to its edge.
+function pushOutOfBuildings(sheep) {
+  for (const b of BUILDING_FOOTPRINTS) {
+    const dx = sheep.x - b.x, dy = sheep.y - b.y;
+    const d = Math.hypot(dx, dy);
+    if (d < b.r) {
+      const push = d > 1 ? b.r / d : 1;
+      sheep.x = b.x + (d > 1 ? dx * push : b.r);
+      sheep.y = b.y + (d > 1 ? dy * push : 0);
+    }
+  }
+}
+
 let sheepSeed = 424242;
 function sheepRandom() {
   sheepSeed = (sheepSeed * 1103515245 + 12345) >>> 0;
@@ -50,6 +64,7 @@ function spawnFlock(count) {
       scale: 0.85 + sheepRandom() * 0.35,
     });
   }
+  for (const sheep of flock) pushOutOfBuildings(sheep);
   // The big cream ewe leads the north-bank flock: slow and fearless,
   // a living landmark. She is a companion, never a mount.
   flock.push({
@@ -102,6 +117,7 @@ function updateFlock(flock, player, dt, time) {
       }
     }
   }
+  for (const sheep of flock) pushOutOfBuildings(sheep);
 }
 
 // Shear the nearest unshorn sheep inside reach. Returns its colour id,

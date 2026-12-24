@@ -13,12 +13,213 @@ function drawValley(ctx, cam, view, time, dusk) {
   ctx.fillRect(0, 0, view.w, view.h);
 
   drawMeadowTint(ctx, cam);
+  drawHillContours(ctx, cam);
+  drawNorthPeaks(ctx, cam);
   drawSkiRoutes(ctx, cam);
   drawRiverAndBridge(ctx, cam, time);
   drawFlowerPatches(ctx, cam);
   drawRamps(ctx, cam);
   for (const rock of SNOW_ROCKS) drawRock(ctx, rock.x - cam.x, rock.y - cam.y, rock.scale);
+  drawRouteLanterns(ctx, cam, time);
+  drawVillages(ctx, cam);
   for (const lm of LANDMARKS) drawLandmark(ctx, lm, cam, time);
+  drawSignposts(ctx, cam);
+}
+
+// The northern ridge is the valley's horizon: a wall of snow peaks behind
+// Summit Lodge, so the world has an edge you ski away from, not a void.
+function drawNorthPeaks(ctx, cam) {
+  if (cam.y > 420) return;
+  const peaks = [
+    [180, 300, 330], [560, 380, 420], [1010, 320, 360], [1460, 430, 470],
+    [1960, 340, 380], [2410, 410, 440], [2870, 330, 370], [3260, 390, 410],
+  ];
+  for (const [px, w, h] of peaks) {
+    const x = px - cam.x, base = 300 - cam.y;
+    if (x < -w || x > 1280 + w) continue;
+    ctx.fillStyle = "#a9bfd6";
+    ctx.beginPath();
+    ctx.moveTo(x - w / 2, base); ctx.lineTo(x, base - h); ctx.lineTo(x + w / 2, base);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#8fa9c4";
+    ctx.beginPath();
+    ctx.moveTo(x, base - h); ctx.lineTo(x + w / 2, base); ctx.lineTo(x + w * 0.08, base);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(x - w * 0.17, base - h * 0.66); ctx.lineTo(x, base - h);
+    ctx.lineTo(x + w * 0.17, base - h * 0.66); ctx.lineTo(x + w * 0.05, base - h * 0.58);
+    ctx.lineTo(x - w * 0.06, base - h * 0.62);
+    ctx.closePath(); ctx.fill();
+  }
+}
+
+// Contour rings lift Windmill Hill and the Summit shoulder off the flat
+// snowfield: readable high ground, with the windmill on its crest.
+function drawHillContours(ctx, cam) {
+  ctx.save();
+  for (const [hx, hy, r] of [[2880, 760, 460], [1700, 330, 520], [760, 1420, 430]]) {
+    for (let i = 3; i >= 1; i--) {
+      ctx.strokeStyle = `rgba(150,170,195,${0.16 + (3 - i) * 0.07})`;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.ellipse(hx - cam.x, hy - cam.y, r * i / 3, r * 0.62 * i / 3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+// Lantern posts line the groomed routes at a steady stride. They mark
+// the fast line through the valley and glow warmer as dusk comes on.
+function drawRouteLanterns(ctx, cam, time) {
+  for (const route of SKI_ROUTES) {
+    let carry = 140;
+    for (let i = 0; i < route.points.length - 1; i++) {
+      const [ax, ay] = route.points[i], [bx, by] = route.points[i + 1];
+      const seg = Math.hypot(bx - ax, by - ay);
+      for (let d = carry; d < seg; d += 300) {
+        const t = d / seg;
+        const x = ax + (bx - ax) * t - cam.x, y = ay + (by - ay) * t - cam.y;
+        if (x < -40 || y < -70 || x > 1320 || y > 760) continue;
+        const side = ((i + Math.round(d / 300)) % 2 === 0) ? 1 : -1;
+        const ox = -(by - ay) / seg * 64 * side, oy = (bx - ax) / seg * 64 * side;
+        ctx.strokeStyle = "#6e4a26"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(x + ox, y + oy); ctx.lineTo(x + ox, y + oy - 34); ctx.stroke();
+        const glow = 0.55 + Math.sin(time * 3 + x * 0.05) * 0.12;
+        ctx.fillStyle = `rgba(255,190,90,${glow * 0.35})`;
+        ctx.beginPath(); ctx.arc(x + ox, y + oy - 40, 17, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#ffcf7a";
+        ctx.beginPath(); ctx.arc(x + ox, y + oy - 40, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#8a5f30"; ctx.lineWidth = 2.5;
+        ctx.strokeRect(x + ox - 8, y + oy - 50, 16, 20);
+      }
+      carry = (carry + seg) % 300;
+    }
+  }
+}
+
+// Signposts at the forks: two arrow boards naming real places, so a
+// route choice is a choice between destinations, not between ribbons.
+function drawSignposts(ctx, cam) {
+  for (const post of SIGNPOSTS) {
+    const x = post.x - cam.x, y = post.y - cam.y;
+    if (x < -190 || y < -120 || x > 1470 || y > 830) continue;
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = "rgba(90,130,170,0.30)";
+    ctx.beginPath(); ctx.ellipse(4, 6, 34, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#7d5227"; ctx.fillRect(-5, -86, 10, 92);
+    post.boards.forEach(([label, dir], i) => {
+      const by = -84 + i * 34;
+      ctx.font = "bold 16px system-ui, sans-serif";
+      const w = ctx.measureText(label).width + 34;
+      ctx.fillStyle = i === 0 ? "#a9743f" : "#8a5f30";
+      ctx.beginPath();
+      if (dir > 0) {
+        ctx.moveTo(-8, by); ctx.lineTo(w - 16, by); ctx.lineTo(w, by + 13);
+        ctx.lineTo(w - 16, by + 26); ctx.lineTo(-8, by + 26);
+      } else {
+        ctx.moveTo(8, by); ctx.lineTo(-w + 16, by); ctx.lineTo(-w, by + 13);
+        ctx.lineTo(-w + 16, by + 26); ctx.lineTo(8, by + 26);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#6e4a26"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = "#fff7e8"; ctx.textAlign = "center";
+      ctx.fillText(label, dir * (w / 2 - 6), by + 18);
+    });
+    ctx.restore();
+  }
+}
+
+// Fences and hay bales round the cottages (positions in world-map.js):
+// farmyards, not an empty snowfield with icons on it.
+const FENCE_RUNS = [
+  [[2480, 940], [2760, 980]], [[2480, 940], [2460, 1130]],
+  [[920, 2130], [1300, 2160]], [[2080, 2340], [2520, 2360]],
+  [[1420, 470], [1760, 500]],
+];
+const HAY_BALES = [[2560, 1010], [2700, 1080], [1120, 2260], [2280, 2400], [1820, 450]];
+
+function drawCottage(ctx, x, y, wall, roof) {
+  if (x < -150 || y < -150 || x > 1430 || y > 860) return;
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = "rgba(90,130,170,0.28)";
+  ctx.beginPath(); ctx.ellipse(0, 38, 74, 16, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = wall; ctx.fillRect(-52, -26, 104, 62);
+  ctx.fillStyle = roof;
+  ctx.beginPath(); ctx.moveTo(-64, -26); ctx.lineTo(0, -72); ctx.lineTo(64, -26);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath(); ctx.moveTo(-64, -26); ctx.lineTo(0, -72); ctx.lineTo(64, -26);
+  ctx.lineTo(46, -26); ctx.lineTo(0, -58); ctx.lineTo(-46, -26); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#6e4a26"; ctx.fillRect(28, -66, 14, 26); // chimney
+  ctx.fillStyle = "rgba(255,255,255,0.75)";
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath(); ctx.arc(35 + i * 7, -78 - i * 13, 6 + i * 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = "#4a2c12"; ctx.fillRect(-11, 2, 22, 34);
+  ctx.fillStyle = "#ffe9a8"; ctx.fillRect(-40, -12, 20, 20); ctx.fillRect(22, -12, 20, 20);
+  ctx.strokeStyle = "#8a5f30"; ctx.lineWidth = 3;
+  ctx.strokeRect(-40, -12, 20, 20); ctx.strokeRect(22, -12, 20, 20);
+  ctx.restore();
+}
+
+function drawVillages(ctx, cam) {
+  ctx.save();
+  ctx.strokeStyle = "#8a5f30"; ctx.lineWidth = 4; ctx.lineCap = "round";
+  for (const [[ax, ay], [bx, by]] of FENCE_RUNS) {
+    const len = Math.hypot(bx - ax, by - ay);
+    for (const lift of [0, -13]) {
+      ctx.beginPath();
+      ctx.moveTo(ax - cam.x, ay - cam.y + lift);
+      ctx.lineTo(bx - cam.x, by - cam.y + lift);
+      ctx.stroke();
+    }
+    for (let d = 0; d <= len; d += 46) {
+      const t = d / len, x = ax + (bx - ax) * t - cam.x, y = ay + (by - ay) * t - cam.y;
+      ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x, y - 22); ctx.stroke();
+    }
+  }
+  for (const [hx, hy] of HAY_BALES) {
+    const x = hx - cam.x, y = hy - cam.y;
+    if (x < -70 || y < -70 || x > 1350 || y > 790) continue;
+    ctx.fillStyle = "#e8c15a";
+    ctx.beginPath(); ctx.ellipse(x, y, 30, 21, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#c79a35"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(x, y, 19, 13, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, y, 8, 6, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+  for (const [cx, cy, wall, roof] of COTTAGES) drawCottage(ctx, cx - cam.x, cy - cam.y, wall, roof);
+}
+
+// A pillar of festival light over the delivery landmark, with a bouncing
+// marker: the goal is visible across the valley, not just on the card.
+function drawQuestBeacon(ctx, cam, target, time, complete) {
+  const x = target.x - cam.x, y = target.y - cam.y;
+  if (x < -160 || y < -460 || x > 1440 || y > 900) return;
+  ctx.save();
+  const grad = ctx.createLinearGradient(0, y - 380, 0, y);
+  grad.addColorStop(0, "rgba(255,180,70,0)");
+  grad.addColorStop(1, complete ? "rgba(255,170,60,0.30)" : "rgba(255,190,90,0.20)");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(x - 9, y - 380); ctx.lineTo(x + 9, y - 380);
+  ctx.lineTo(x + 38, y + 30); ctx.lineTo(x - 38, y + 30);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(255,170,60,0.85)"; ctx.lineWidth = 3.5;
+  ctx.setLineDash([10, 8]);
+  ctx.beginPath(); ctx.ellipse(x, y + 34, 86, 24, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  const bob = Math.sin(time * 3.2) * 9;
+  ctx.translate(x, y - 196 + bob);
+  ctx.fillStyle = "#f08c2e";
+  ctx.beginPath();
+  ctx.moveTo(0, 30); ctx.lineTo(-19, -4); ctx.lineTo(-7, -4); ctx.lineTo(-7, -26);
+  ctx.lineTo(7, -26); ctx.lineTo(7, -4); ctx.lineTo(19, -4);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3; ctx.stroke();
+  ctx.restore();
 }
 
 function inView(x, y, cam, view, pad) {
@@ -32,9 +233,14 @@ function drawMeadowTint(ctx, cam) {
   ctx.beginPath();
   ctx.ellipse(760 - cam.x, 1420 - cam.y, 520, 360, -0.3, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "rgba(255,214,165,0.30)";
+  // Windmill Hill pasture: pale winter grass, not desert sand.
+  ctx.fillStyle = "rgba(196,220,170,0.38)";
   ctx.beginPath();
-  ctx.ellipse(2880 - cam.x, 760 - cam.y, 520, 340, 0.25, 0, Math.PI * 2);
+  ctx.ellipse(2880 - cam.x, 760 - cam.y, 540, 360, 0.25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(232,225,190,0.30)";
+  ctx.beginPath();
+  ctx.ellipse(2280 - cam.x, 2260 - cam.y, 560, 300, -0.15, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -69,21 +275,42 @@ function drawRiverAndBridge(ctx, cam, time) {
     const yy = y - 30 + (i % 5) * 15;
     ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + 42, yy); ctx.stroke();
   }
-  // Fordbridge: wooden deck, rails and posts over the river.
+  // Fordbridge: a plank deck on stone abutments, rails down both sides,
+  // route ribbons running onto it from both banks. Readable as a bridge
+  // at thumbnail size, not a crate dropped in the river.
   const bx = RIVER.bridgeX - cam.x;
-  ctx.fillStyle = "#a9743f";
-  ctx.fillRect(bx - RIVER.bridgeHalfWidth, y - RIVER.halfWidth - 26,
-               RIVER.bridgeHalfWidth * 2, RIVER.halfWidth * 2 + 52);
-  ctx.strokeStyle = "#7d5227"; ctx.lineWidth = 4;
-  for (let i = -4; i <= 4; i++) {
+  const deckTop = y - RIVER.halfWidth - 34, deckBot = y + RIVER.halfWidth + 34;
+  const deckL = bx - 74, deckR = bx + 74;
+  ctx.fillStyle = "rgba(40,90,130,0.35)"; // shadow on the water
+  ctx.beginPath(); ctx.ellipse(bx + 16, y + 12, 104, 62, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#9aa7b4"; // stone abutments on both banks
+  for (const ay of [deckTop - 20, deckBot - 4]) {
     ctx.beginPath();
-    ctx.moveTo(bx + i * 20, y - RIVER.halfWidth - 26);
-    ctx.lineTo(bx + i * 20, y + RIVER.halfWidth + 26);
-    ctx.stroke();
+    ctx.moveTo(deckL - 30, ay + 24); ctx.lineTo(deckL - 12, ay);
+    ctx.lineTo(deckR + 12, ay); ctx.lineTo(deckR + 30, ay + 24);
+    ctx.closePath(); ctx.fill();
   }
-  ctx.fillStyle = "#8a5f30";
-  ctx.fillRect(bx - RIVER.bridgeHalfWidth - 6, y - RIVER.halfWidth - 38, RIVER.bridgeHalfWidth * 2 + 12, 12);
-  ctx.fillRect(bx - RIVER.bridgeHalfWidth - 6, y + RIVER.halfWidth + 26, RIVER.bridgeHalfWidth * 2 + 12, 12);
+  ctx.fillStyle = "#b9854d"; // deck
+  ctx.fillRect(deckL, deckTop, deckR - deckL, deckBot - deckTop);
+  ctx.strokeStyle = "rgba(125,82,39,0.75)"; ctx.lineWidth = 3;
+  for (let py = deckTop + 16; py < deckBot; py += 18) { // cross planks
+    ctx.beginPath(); ctx.moveTo(deckL + 4, py); ctx.lineTo(deckR - 4, py); ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(255,240,210,0.5)"; ctx.lineWidth = 4;
+  ctx.setLineDash([16, 14]); // groomed centre line runs over the deck
+  ctx.beginPath(); ctx.moveTo(bx, deckTop - 6); ctx.lineTo(bx, deckBot + 6); ctx.stroke();
+  ctx.setLineDash([]);
+  for (const rx of [deckL + 7, deckR - 7]) { // rails: posts and two bars
+    ctx.strokeStyle = "#7d5227"; ctx.lineWidth = 6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(rx, deckTop - 4); ctx.lineTo(rx, deckBot + 4); ctx.stroke();
+    ctx.strokeStyle = "#96682f"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(rx + (rx < bx ? 9 : -9), deckTop);
+    ctx.lineTo(rx + (rx < bx ? 9 : -9), deckBot); ctx.stroke();
+    ctx.fillStyle = "#6e4a26";
+    for (let py = deckTop; py <= deckBot; py += 32) {
+      ctx.beginPath(); ctx.arc(rx, py, 6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   ctx.restore();
 }
 
@@ -110,10 +337,17 @@ function drawRamps(ctx, cam) {
     ctx.fillStyle = "rgba(90,130,170,0.35)";
     ctx.beginPath(); ctx.ellipse(0, 16, 58, 15, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#ffffff";
-    ctx.strokeStyle = "#9db9d4"; ctx.lineWidth = 3;
+    ctx.strokeStyle = "#7fa6c9"; ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(-56, 14); ctx.quadraticCurveTo(6, -34, 58, -42);
     ctx.lineTo(58, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Orange chevrons up the face: a ramp must read against white snow.
+    ctx.strokeStyle = "#f08c2e"; ctx.lineWidth = 6; ctx.lineCap = "round";
+    for (const [cx, cy] of [[-26, -6], [2, -20], [30, -31]]) {
+      ctx.beginPath();
+      ctx.moveTo(cx - 13, cy + 8); ctx.lineTo(cx + 4, cy - 6); ctx.lineTo(cx + 17, cy + 6);
+      ctx.stroke();
+    }
     ctx.fillStyle = "#e4574d";
     ctx.beginPath(); ctx.moveTo(30, -38); ctx.lineTo(58, -42); ctx.lineTo(58, -24); ctx.closePath(); ctx.fill();
     ctx.restore();
@@ -160,6 +394,9 @@ function drawLandmark(ctx, lm, cam, time) {
   const x = lm.x - cam.x, y = lm.y - cam.y;
   if (x < -340 || y < -340 || x > 1660 || y > 1100) return;
   ctx.save(); ctx.translate(x, y);
+  // Landmarks carry the horizon, so they stand larger than cottages and
+  // sheep: a judge should name each one from the cover thumbnail alone.
+  if (lm.kind !== "bridge") ctx.scale(1.32, 1.32);
   ctx.fillStyle = "rgba(90,130,170,0.28)";
   ctx.beginPath(); ctx.ellipse(0, 54, 120, 24, 0, 0, Math.PI * 2); ctx.fill();
 
@@ -291,13 +528,22 @@ function drawSheep(ctx, sheep, cam, needed) {
   ctx.beginPath(); ctx.arc(52, -2, 3, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
   if (needed && !sheep.shorn) {
-    // A soft ring marks wool the current order still needs.
+    // Ring plus a bouncing chevron: this sheep's colour is on the order.
+    // Unringed sheep are scenery and spare yarn, never the target.
     ctx.save();
-    ctx.strokeStyle = "rgba(255,190,60,0.95)"; ctx.lineWidth = 3.5;
+    ctx.strokeStyle = "rgba(255,170,40,0.98)"; ctx.lineWidth = 4;
     ctx.setLineDash([8, 7]);
     ctx.beginPath();
     ctx.ellipse(sheep.x - cam.x, sheep.y - cam.y + 24, 46 * sheep.scale, 15 * sheep.scale, 0, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
+    const bobY = Math.sin(sheep.hopPhase * 3) * 5;
+    ctx.translate(sheep.x - cam.x, sheep.y - cam.y - 58 + bobY);
+    ctx.fillStyle = "#f08c2e";
+    ctx.beginPath();
+    ctx.moveTo(0, 14); ctx.lineTo(-13, -6); ctx.lineTo(13, -6);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5; ctx.stroke();
     ctx.restore();
   }
 }
@@ -311,6 +557,13 @@ function drawSkier(ctx, player, cam, time) {
   ctx.beginPath();
   ctx.ellipse(x, y + 30, 34 - player.airHeight * 0.12, 10, 0, 0, Math.PI * 2);
   ctx.fill();
+  if (player.airborne > 0) { // landing ring under a flip, shadow stays true
+    ctx.save();
+    ctx.strokeStyle = "rgba(240,140,46,0.9)"; ctx.lineWidth = 3.5;
+    ctx.setLineDash([9, 7]);
+    ctx.beginPath(); ctx.ellipse(x, y + 30, 52, 17, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
   for (const p of player.spray) {
     ctx.fillStyle = `rgba(255,255,255,${Math.max(0, p.life)})`;
     ctx.beginPath(); ctx.arc(p.x - cam.x, p.y - cam.y, p.size, 0, Math.PI * 2); ctx.fill();

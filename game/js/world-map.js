@@ -25,9 +25,23 @@ const LANDMARKS = [
 const SKI_ROUTES = [
   { name: "Summit Run",   points: [[1700,300],[1560,760],[1500,1180],[1620,1560],[1900,1900],[2280,2160]] },
   { name: "Pine Traverse",points: [[1700,300],[1100,560],[620,820],[700,1240],[940,1700],[1180,2000]] },
-  { name: "Windmill Drop",points: [[1700,300],[2320,520],[2840,760],[2620,1240],[2160,1580],[2320,2140]] },
-  { name: "Meadow Link",  points: [[760,1420],[1180,1660],[1620,1560],[1980,1500]] },
+  // Windmill Drop and Meadow Link both funnel onto Fordbridge: the bridge
+  // is the fast, dry crossing, while Summit Run fords the river slowly.
+  { name: "Windmill Drop",points: [[1700,300],[2320,520],[2840,760],[2620,1240],[1980,1500]] },
+  { name: "Meadow Link",  points: [[760,1420],[1180,1360],[1620,1340],[1980,1500]] },
+  { name: "Bridge Road",  points: [[1980,1500],[2060,1860],[2320,2160]] },
   { name: "Barn Return",  points: [[1180,2050],[1680,2220],[2380,2220]] },
+];
+
+// Wooden signposts stand at the forks where a route choice is made.
+// Each board names a real landmark and points the way it lies, so the
+// choice reads in a screenshot and helps in play.
+const SIGNPOSTS = [
+  { x: 2840, y: 1080, boards: [["Windmill Hill", 1], ["Fordbridge", -1]] },
+  { x: 2180, y: 1330, boards: [["Fordbridge", -1], ["Windmill Hill", 1]] },
+  { x: 1580, y: 1120, boards: [["Summit Lodge", -1], ["Festival Green", 1]] },
+  { x: 1010, y: 1640, boards: [["Shearhaven Barn", 1], ["Pinewatch", -1]] },
+  { x: 2150, y: 1980, boards: [["Festival Green", 1], ["Shearhaven Barn", -1]] },
 ];
 
 // The river cuts the valley in two; Fordbridge is the fast crossing,
@@ -79,6 +93,27 @@ function distanceToNearestRoute(x, y) {
   }
   return best;
 }
+
+// Cottages cluster round the landmarks: the valley is lived in and
+// farmed. Coordinates live here so rendering and sheep behaviour agree
+// on where the buildings stand. x, y, wall colour, roof colour.
+const COTTAGES = [
+  [1470, 330, "#e8dcc4", "#8a5a2b"], [1930, 360, "#f0e2cc", "#b33a3a"],
+  [960, 1960, "#e8dcc4", "#b33a3a"], [1410, 1980, "#f3e6cf", "#7a4fb3"],
+  [1030, 2190, "#f0e2cc", "#3e7fbf"],
+  [2140, 2080, "#e8dcc4", "#e4574d"], [2660, 2060, "#f3e6cf", "#1e6b4f"],
+  [2620, 860, "#f0e2cc", "#c96f2e"],
+  [330, 900, "#e8dcc4", "#1e6b4f"],
+];
+
+// Solid footprints sheep graze around, never through or over: landmark
+// buildings and cottages. The meadow arch, bridge and pines stay open.
+const BUILDING_FOOTPRINTS = [
+  ...LANDMARKS
+    .filter(l => ["lodge", "barn", "windmill", "festival"].includes(l.kind))
+    .map(l => ({ x: l.x, y: l.y, r: l.kind === "festival" ? 175 : 125 })),
+  ...COTTAGES.map(([x, y]) => ({ x, y, r: 80 })),
+];
 
 function landmarkById(id) { return LANDMARKS.find(l => l.id === id); }
 

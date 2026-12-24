@@ -161,6 +161,10 @@ function drawScene(time) {
   }
   actors.push({ y: game.player.y + 1, draw: () => drawSkier(ctx, game.player, game.cam, time) });
   actors.sort((a, b) => a.y - b.y).forEach(a => a.draw());
+  if (game.mode === "playing") {
+    drawQuestBeacon(ctx, game.cam, landmarkById(order.deliverTo), time,
+                    orderIsComplete(game.quest));
+  }
   if (dusk > 0.55) { // evening wash, lanterns would come next
     ctx.fillStyle = `rgba(64,52,110,${(dusk - 0.55) * 0.34})`;
     ctx.fillRect(0, 0, VIEW.w, VIEW.h);
@@ -172,7 +176,7 @@ function drawFrame() {
   if (game.mode === "finished") { drawFinished(); return; }
   drawScene(game.time);
   drawYarnFlights();
-  if (!game.showMap) drawOrderCard(ctx, game.quest, game.clock);
+  if (!game.showMap) drawOrderCard(ctx, game.quest, game.clock, game.player);
   drawMinimap(ctx, game.player, game.quest, game.showMap);
   drawDeliveryArrow(ctx, game.player, game.quest, game.cam, VIEW);
   drawCenterMessage(ctx, game.quest);
@@ -227,39 +231,70 @@ canvas.addEventListener("pointerdown", e => {
 
 // ---- Screenshot staging: ?shot=1..4 poses real gameplay states so the
 // maker screenshots are true renders of this code, composed on purpose.
+// Deterministic carve spray for staged shots: same particles the live
+// skier kicks up, laid along the line just skied.
+function stageSpray(p, count) {
+  p.spray = [];
+  for (let i = 0; i < count; i++) {
+    const back = 18 + i * 13;
+    p.spray.push({
+      x: p.x - Math.cos(p.heading) * back + Math.sin(i * 2.7) * 16,
+      y: p.y - Math.sin(p.heading) * back * 0.72 + 16 + Math.cos(i * 1.9) * 8,
+      vx: 0, vy: 0, life: 0.92 - i * 0.055, size: 4 + (i % 4) * 2.2,
+    });
+  }
+}
+
 function stageShot(n) {
   resetRun();
   game.shotMode = n;
   const p = game.player;
-  if (n === 1) {          // Cover: carving toward Windmill Hill, flock in tow,
-                          // route ribbons, order card and minimap all in frame
-    p.x = 2520; p.y = 1080; p.heading = 0.95; p.vx = 230; p.vy = 300; p.speed = 378;
-    p.carveLean = 0.7;
+  if (n === 1) {          // Cover: carving the Windmill Drop fork — windmill
+                          // and miller's cottage above, signpost and flock
+                          // beside, delivery arrow naming the barn ahead.
+    p.x = 2440; p.y = 915; p.heading = 0.82; p.vx = 250; p.vy = 280; p.speed = 375;
+    p.carveLean = 0.85;
+    stageSpray(p, 13);
     game.quest.basket = { pink: 1 };
     game.quest.score = 350;
     game.clock.left = 196;
-    placeFlockNear(2440, 1180, 12);
-    game.cam.x = 2020; game.cam.y = 470; // windmill clear of the minimap
-  } else if (n === 2) {   // Route choice at Fordbridge, river and signpost
-    p.x = 1830; p.y = 1330; p.heading = 1.25; p.vx = 150; p.vy = 300; p.speed = 335;
+    placeFlockNear(2310, 1010, 12);
+    game.cam.x = 2030; game.cam.y = 390; // windmill clear of the minimap
+  } else if (n === 2) {   // Fordbridge: routes from meadow and windmill meet
+                          // at the bridge, signpost at the north bank, the
+                          // festival beacon arrow pointing on south.
+    p.x = 1945; p.y = 1290; p.heading = 1.32; p.vx = 80; p.vy = 325; p.speed = 335;
+    p.carveLean = 0.6;
+    stageSpray(p, 11);
     game.quest.orderIndex = 1; game.quest.basket = { sky: 1, teal: 1 };
     game.quest.score = 800;
     game.clock.left = 158;
-    placeFlockNear(2080, 1220, 10);
-    game.cam.x = Math.max(0, Math.min(WORLD.width - VIEW.w, p.x - VIEW.w / 2));
-    game.cam.y = Math.max(0, Math.min(WORLD.height - VIEW.h, p.y - VIEW.h / 2));
-  } else if (n === 3) {   // Airborne flip over Rainbow Meadow, yarn flying
-    p.x = 860; p.y = 1140; p.heading = 1.35; p.vx = 170; p.vy = 320; p.speed = 362;
-    launchSkier(p, 0.9); p.airborne = 0.5; p.airHeight = 104; p.flipAngle = 2.5;
-    game.quest.basket = { pink: 2 };
-    game.quest.score = 650;
-    game.rally = 6;
-    game.yarnFlights.push({ x: 740, y: 1240, color: "pink", t: 0.35, needed: true });
+    placeFlockNear(1540, 1260, 8);
+    for (const sheep of game.flock) { // nobody stands on the deck or the skier
+      if (Math.abs(sheep.x - RIVER.bridgeX) < 170 && Math.abs(sheep.y - RIVER.y) < 170)
+        sheep.x -= 300;
+      if (Math.hypot(sheep.x - p.x, sheep.y - p.y) < 150) sheep.x -= 220;
+    }
+    game.cam.x = 1340; game.cam.y = 1120;
+  } else if (n === 3) {   // Flip off the barn ramp with a full basket: ramp,
+                          // airborne skier, landing ring, and the delivery
+                          // beacon burning over Shearhaven Barn village.
+    p.x = 1120; p.y = 1780; p.heading = 0.95; p.vx = 210; p.vy = 300; p.speed = 366;
+    launchSkier(p, 0.9); p.airborne = 0.5; p.airHeight = 108; p.flipAngle = 2.6;
+    game.quest.basket = { pink: 2, yellow: 1 };
+    game.quest.score = 950;
+    game.yarnFlights.push({ x: 980, y: 1860, color: "yellow", t: 0.25, needed: true });
     game.clock.left = 176;
-    placeFlockNear(840, 1300, 12);
-    game.cam.x = 300; game.cam.y = 660;
-  } else if (n === 4) {   // Full valley map over Festival Green delivery
-    p.x = 2240; p.y = 2080; p.heading = 0.5; p.vx = 240; p.vy = 120; p.speed = 268;
+    placeFlockNear(900, 1980, 10);
+    for (const sheep of game.flock) { // sheep graze yards, never rooftops
+      if (Math.abs(sheep.x - 1180) < 200 && sheep.y > 1860) sheep.x -= 340;
+      if (Math.hypot(sheep.x - 1410, sheep.y - 1980) < 130) sheep.x += 230;
+      if (Math.hypot(sheep.x - 960, sheep.y - 1960) < 110) sheep.y += 130;
+    }
+    game.cam.x = 420; game.cam.y = 1540;
+  } else if (n === 4) {   // Full valley map: terrain, named routes and the
+                          // dashed quest line to Festival Green.
+    p.x = 2030; p.y = 1930; p.heading = 0.55; p.vx = 235; p.vy = 125; p.speed = 266;
     game.quest.orderIndex = 2; game.quest.basket = { cream: 2, red: 1, pink: 1 };
     game.quest.delivered = 2; game.quest.score = 1850;
     game.clock.left = 92;
@@ -267,6 +302,10 @@ function stageShot(n) {
     placeFlockNear(2380, 2220, 8);
     game.cam.x = Math.max(0, Math.min(WORLD.width - VIEW.w, p.x - VIEW.w / 2));
     game.cam.y = Math.max(0, Math.min(WORLD.height - VIEW.h, p.y - VIEW.h / 2));
+  }
+  for (const sheep of game.flock) { // staged sheep graze banks, never the river
+    if (Math.abs(sheep.y - RIVER.y) < 95 && Math.abs(sheep.x - RIVER.bridgeX) > 130)
+      sheep.y -= 200;
   }
   updateFlock(game.flock, p, 0.016, 0);
 }
