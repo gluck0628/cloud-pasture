@@ -64,6 +64,52 @@ function gaitSway(sheep){
   var a=((sheep.phase%4)+4)%4/4*Math.PI*2;
   return 0.8*Math.sin(a+Math.PI/2); /* smooth sway, no random jitter */
 }
+/* Accessibility + input preferences.
+   prefers-reduced-motion: sheep step at half rate and bob/sway at half
+   amplitude, so the flock still shuffles in but far more gently.
+   The flag is read once at load and can be overridden in tests through
+   setReducedMotion(), which keeps the logic verifiable headlessly. */
+var REDUCED_MOTION=false;
+if(typeof matchMedia!=='undefined'){
+  try{REDUCED_MOTION=!!matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}
+}
+function setReducedMotion(flag){REDUCED_MOTION=!!flag;return REDUCED_MOTION}
+function motionScale(){return REDUCED_MOTION?0.5:1}
+function stepRateFor(sheep){return sheep.stepRate*motionScale()}
+function bobFor(sheep){return gaitBob(sheep)*motionScale()}
+function swayFor(sheep){return gaitSway(sheep)*motionScale()}
+/* Pause button geometry (top-right, only while playing). Kept as data so
+   rendering and hit-testing can never drift apart. */
+var PAUSE_BTN={x:368,y:86,r:17};
+function pauseButtonHit(p){
+  var dx=p.x-PAUSE_BTN.x,dy=p.y-PAUSE_BTN.y;
+  return dx*dx+dy*dy<=PAUSE_BTN.r*PAUSE_BTN.r;
+}
+/* Resume button geometry on the pause overlay. */
+var RESUME_BTN={x:195,y:470,w:190,h:58};
+function resumeButtonHit(p){
+  return Math.abs(p.x-RESUME_BTN.x)<=RESUME_BTN.w/2&&
+         Math.abs(p.y-RESUME_BTN.y)<=RESUME_BTN.h/2;
+}
+/* Map a pointer event to logical game coordinates. The canvas backing
+   store may be scaled by devicePixelRatio for crisp rendering, but the
+   CSS box always shows the full 390x844 field, so mapping through the
+   bounding rect keeps taps exact at any pixel ratio. */
+function toGameCoords(clientX,clientY,rect){
+  if(!rect||!rect.width||!rect.height)return{x:0,y:0};
+  var gx=(clientX-rect.left)/rect.width*W;
+  var gy=(clientY-rect.top)/rect.height*H;
+  if(gx<0)gx=0;if(gx>W)gx=W;
+  if(gy<0)gy=0;if(gy>H)gy=H;
+  return{x:gx,y:gy};
+}
+/* Backing-store size for a given display scale: render at up to 2x the
+   logical size so sprites and text stay sharp on retina phones without
+   wasting memory on very dense displays. */
+function backingSize(devicePixelRatio){
+  var dpr=Math.min(2,Math.max(1,devicePixelRatio||1));
+  return{width:Math.round(W*dpr),height:Math.round(H*dpr),dpr:dpr};
+}
 
 /* 18 hand-scattered anchors: order = depth, outer -> middle -> front (last 6 shearable).
    Irregular positions/sizes, overlapping, no grid; heads point at CENTER. */
@@ -173,7 +219,8 @@ function createGame(seed){
     batchIdx:0,batch:null,ordersDone:false,shorn:0,total:0,
     props:{shuffle:1,moveout:1,swap:1},swapSel:-1,toast:'',toastT:0,
     ghosts:[],particles:[],flyers:[],banner:'',bannerT:0,stampT:0,time:0,
-    combo:0,maxCombo:0,propsUsed:0,failReason:'',hintStep:0,lastRefillMoves:[],vacancy:null,clickIds:[],layerHintShown:false,layerHintT:0};
+    combo:0,maxCombo:0,propsUsed:0,failReason:'',hintStep:0,lastRefillMoves:[],vacancy:null,clickIds:[],layerHintShown:false,layerHintT:0,
+    paused:false,pauseReason:'',pauseCount:0,keysUsed:0};
   COLOR_KEYS.forEach(function(c){g.inventory[c]=0});
   /* Double-layer pairs [outer A, inner B]: both colors shown, always different.
    Each color is A twice and B twice, so stock stays 12 balls per color. */
@@ -206,6 +253,7 @@ function createGame(seed){
     g.batchIdx=0;g.ordersDone=false;g.combo=0;g.maxCombo=0;g.propsUsed=0;
     g.props={shuffle:1,moveout:1,swap:1};g.hintStep=0;g.failReason='';
     g.ghosts=[];g.particles=[];g.flyers=[];g.layerHintShown=false;g.layerHintT=0;
+    g.paused=false;g.pauseReason='';
     var sheep=buildPool(cfg);
     if(n===2){
       /* front row deliberately mismatched with first order batch */
@@ -237,6 +285,51 @@ function createGame(seed){
   };
   g.clickable=function(s){return!!s&&g.clickIds.indexOf(s.id)>=0};
   g.clickableSheep=function(){return g.field.filter(function(s){return g.clickable(s)})};
+  /* Pause: freezes update() entirely (flock, paths, timers, particles).
+     Only meaningful mid-level; title/end screens ignore it. Auto-pause
+     on tab hide uses the same path with reason 'hidden'. */
+  g.setPaused=function(flag,reason){
+    if(g.state!=='playing'&&g.state!=='banner')return g.paused;
+    var next=!!flag;
+    if(next&&!g.paused){g.pauseCount++;g.pauseReason=reason||'manual'}
+    if(!next)g.pauseReason='';
+    g.paused=next;
+    return g.paused;
+  };
+  g.togglePause=function(){return g.setPaused(!g.paused,'manual')};
+  /* Front-row sheep in stable left-to-right slot order for keys 1-6.
+     Sorted by slot so the mapping does not shuffle as sheep walk in. */
+  g.frontRowBySlot=function(){
+    return g.clickableSheep().slice().sort(function(a,b){return a.slot-b.slot});
+  };
+  /* Keyboard: Space starts/restarts, P pauses, 1-6 shear the front-row
+     sheep in that position through the exact same clickSheep() path as
+     taps, so double-layer and muddy rules apply identically. */
+  g.handleKey=function(key){
+    if(typeof key!=='string'||!key)return false;
+    var k=key.length===1?key.toLowerCase():key;
+    if(k===' '||k==='Spacebar'){
+      g.keysUsed++;
+      if(g.state==='title'){g.startLevel(1);return 'start'}
+      if(g.state==='won'){g.startLevel(1);return 'restart'}
+      if(g.state==='lost'){g.startLevel(g.level);return 'retry'}
+      return false;
+    }
+    if(k==='p'||k==='Escape'){
+      if(g.state!=='playing'&&g.state!=='banner')return false;
+      g.keysUsed++;
+      return g.togglePause()?'paused':'resumed';
+    }
+    if(k>='1'&&k<='6'){
+      if(g.state!=='playing'||g.paused)return false;
+      var row=g.frontRowBySlot();
+      var target=row[Number(k)-1];
+      if(!target)return false;
+      g.keysUsed++;
+      return g.clickSheep(target.id);
+    }
+    return false;
+  };
   function toast(t){g.toast=t;g.toastT=1.6} g.toastMsg=toast;
   function burst(x,y,color,n,heart){
     for(var i=0;i<(n||14);i++){var a=rng()*Math.PI*2,sp=40+rng()*130;
@@ -338,7 +431,7 @@ function createGame(seed){
     return false;
   }
   g.clickSheep=function(id){
-    if(g.state!=='playing')return false;
+    if(g.state!=='playing'||g.paused)return false;
     var s=null;g.field.forEach(function(x){if(x.id===id)s=x});
     if(!s)return false;
     if(g.swapSel>=0)return g.swapWith(s);
@@ -375,7 +468,7 @@ function createGame(seed){
     return 'shorn';
   };
   g.useProp=function(name){
-    if(g.state!=='playing')return false;
+    if(g.state!=='playing'||g.paused)return false;
     if(!g.props[name]){toast('No tools left - finish orders to earn more');return false}
     if(name==='shuffle'){
       /* shuffle only reorders off-screen queue; totals and pairs untouched */
@@ -410,11 +503,12 @@ function createGame(seed){
     checkTriple();endCheck();return true;
   };
   g.clickStash=function(i){
-    if(g.state!=='playing'||i>=g.stash.length)return false;
+    if(g.state!=='playing'||g.paused||i>=g.stash.length)return false;
     if(g.tray.length>=7){toast('Basket is full');return false}
     g.tray.push(g.stash.splice(i,1)[0]);checkTriple();endCheck();return true;
   };
   g.update=function(dt){
+    if(g.paused)return; /* frozen: no flock motion, timers or particles */
     g.time+=dt;
     if(g.toastT>0)g.toastT-=dt;
     if(g.layerHintT>0)g.layerHintT-=dt;
@@ -424,7 +518,7 @@ function createGame(seed){
     /* Path walking + soft avoidance + in-slot slow steps. Position follows the
    precomputed path; avoidance adds a smooth side shift only. */
     g.field.forEach(function(s){
-      s.phase+=dt*s.stepRate; /* slow small steps 3.5-4.5 fps */
+      s.phase+=dt*stepRateFor(s); /* slow small steps, halved if reduced motion */
       var prevX=s.x,prevY=s.y;
       if(s.path){
         s.path.dist+=PATH_SPEED*dt;
@@ -482,7 +576,11 @@ function createGame(seed){
   return g;
 }
 if(typeof module!=='undefined'&&module.exports){
-  module.exports={createGame:createGame,ANCHORS:ANCHORS,VIS:VIS,LEVELS:LEVELS,COLORS:COLORS,CLICK_VIS:CLICK_VIS,CENTER:CENTER,BODY_RATIO:BODY_RATIO,WOOL_RATIO:WOOL_RATIO,headingToCenter:headingToCenter,legAngles:legAngles,anchorDist:anchorDist,spriteFrame:spriteFrame,SMALL_STEP_FRAMES:SMALL_STEP_FRAMES,STEP_RATE_MIN:STEP_RATE_MIN,STEP_RATE_MAX:STEP_RATE_MAX,slotLayer:slotLayer,slotZ:slotZ,LANES:LANES,PATH_SPEED:PATH_SPEED,makePath:makePath,pathPoint:pathPoint,colliderOf:colliderOf,colliderOverlap:colliderOverlap,gaitBob:gaitBob,SPRITE_FW:SPRITE_FW,SPRITE_FH:SPRITE_FH,SPRITE_COLORS:Object.keys(SPRITE_DATA)};
+  module.exports={createGame:createGame,ANCHORS:ANCHORS,VIS:VIS,LEVELS:LEVELS,COLORS:COLORS,CLICK_VIS:CLICK_VIS,CENTER:CENTER,BODY_RATIO:BODY_RATIO,WOOL_RATIO:WOOL_RATIO,headingToCenter:headingToCenter,legAngles:legAngles,anchorDist:anchorDist,spriteFrame:spriteFrame,SMALL_STEP_FRAMES:SMALL_STEP_FRAMES,STEP_RATE_MIN:STEP_RATE_MIN,STEP_RATE_MAX:STEP_RATE_MAX,slotLayer:slotLayer,slotZ:slotZ,LANES:LANES,PATH_SPEED:PATH_SPEED,makePath:makePath,pathPoint:pathPoint,colliderOf:colliderOf,colliderOverlap:colliderOverlap,gaitBob:gaitBob,SPRITE_FW:SPRITE_FW,SPRITE_FH:SPRITE_FH,SPRITE_COLORS:Object.keys(SPRITE_DATA),
+    setReducedMotion:setReducedMotion,motionScale:motionScale,stepRateFor:stepRateFor,
+    bobFor:bobFor,swayFor:swayFor,toGameCoords:toGameCoords,backingSize:backingSize,
+    PAUSE_BTN:PAUSE_BTN,RESUME_BTN:RESUME_BTN,
+    pauseButtonHit:pauseButtonHit,resumeButtonHit:resumeButtonHit};
 }
 
 /* ================= rendering ================= */
@@ -531,10 +629,10 @@ function drawSheep(ctx,g,s){
   var shake=s.shakeT>0?Math.sin(g.time*26)*2.2*s.shakeT/0.4:0;
   var distC=Math.hypot(s.x-CENTER.x,s.y-CENTER.y);
   var hop=s.startleT>0?Math.sin((0.38-s.startleT)/0.38*Math.PI)*6:0;
-  var bob=gaitBob(s)-hop; /* slow-step sine bob <=1.5px */
+  var bob=bobFor(s)-hop; /* slow-step sine bob, halved if reduced motion */
   var layerScale=s.layer===0?0.97:(s.layer===2?1.03:1);
   var w=(s.w||a.rx*1.78)*layerScale,h=w*SPRITE_FH/SPRITE_FW;
-  var x=s.x+shake+gaitSway(s),y=s.y-bob;
+  var x=s.x+shake+swayFor(s),y=s.y-bob;
   var flip=s.x>CENTER.x;
   var tiltBase=Math.max(-1,Math.min(1,(CENTER.y-s.y)/320))*0.26;
   ctx.save();
@@ -711,6 +809,40 @@ function render(ctx,g){
     text(ctx,'More sheep, more colors - mind the basket!',W/2,452,16,'#fff','center',5);
   }
   if(g.state==='won'||g.state==='lost')drawEnd(ctx,g);
+  if(g.paused)drawPauseOverlay(ctx,g);
+}
+function drawPauseButton(ctx,g){
+  /* Small round pause icon under the progress board; icon only, no label,
+     so the play field stays clean. Hidden outside active play. */
+  if(g.state!=='playing'||g.paused)return;
+  var b=PAUSE_BTN;
+  ctx.save();
+  ell(ctx,b.x,b.y+2,b.r,b.r);ctx.fillStyle='rgba(60,30,15,.35)';ctx.fill();
+  ell(ctx,b.x,b.y,b.r,b.r);ctx.fillStyle='rgba(255,248,236,.95)';ctx.fill();
+  ctx.lineWidth=3;ctx.strokeStyle='#5b3423';ctx.stroke();
+  ctx.fillStyle='#7a4a1e';
+  rr(ctx,b.x-7,b.y-8,5,16,2.5);ctx.fill();
+  rr(ctx,b.x+2,b.y-8,5,16,2.5);ctx.fill();
+  ctx.restore();
+}
+function drawPauseOverlay(ctx,g){
+  /* Dim the frozen flock and offer one clear way back in. The sheep do
+     not move behind this overlay because update() is fully frozen. */
+  ctx.save();
+  ctx.fillStyle='rgba(50,28,12,.55)';ctx.fillRect(0,0,W,H);
+  rr(ctx,55,330,280,210,26);ctx.fillStyle='#fff6e3';ctx.fill();
+  ctx.lineWidth=4;ctx.strokeStyle='#6e421f';ctx.stroke();
+  text(ctx,'Paused',195,392,42,'#f2701d','center',7);
+  var b=RESUME_BTN;
+  rr(ctx,b.x-b.w/2,b.y-b.h/2+3,b.w,b.h,29);
+  ctx.fillStyle='rgba(60,30,15,.35)';ctx.fill();
+  var grad=ctx.createLinearGradient(0,b.y-b.h/2,0,b.y+b.h/2);
+  grad.addColorStop(0,'#ffb03a');grad.addColorStop(1,'#f2701d');
+  rr(ctx,b.x-b.w/2,b.y-b.h/2,b.w,b.h,29);
+  ctx.fillStyle=grad;ctx.fill();
+  ctx.lineWidth=4;ctx.strokeStyle='#5b3423';ctx.stroke();
+  text(ctx,'Resume',b.x,b.y+1,27,'#fff','center',5);
+  ctx.restore();
 }
 function drawHUD(ctx,g){
   /* order board */
@@ -783,10 +915,10 @@ function drawHUD(ctx,g){
   }
   if(g.layerHintT>0){
     ctx.save();ctx.globalAlpha=Math.min(1,g.layerHintT);
-    rr(ctx,22,70,346,52,18);ctx.fillStyle='rgba(70,35,15,.88)';ctx.fill();
+    rr(ctx,12,70,322,52,18);ctx.fillStyle='rgba(70,35,15,.88)';ctx.fill();
     ctx.lineWidth=2.5;ctx.strokeStyle='#ffd21f';ctx.stroke();
-    text(ctx,'Double-layer wool: shear the outer layer first,',195,88,14.5,'#fff');
-    text(ctx,'then the inner - both colors are shown!',195,108,14.5,'#fff');ctx.restore();
+    text(ctx,'Double-layer wool: outer first,',173,88,14.5,'#fff');
+    text(ctx,'then inner - both colors shown!',173,108,14.5,'#fff');ctx.restore();
   }
   if(g.toastT>0&&g.toast){
     ctx.save();ctx.globalAlpha=Math.min(1,g.toastT);
@@ -796,6 +928,7 @@ function drawHUD(ctx,g){
     ctx.lineWidth=2.5;ctx.strokeStyle='#6e421f';ctx.stroke();
     text(ctx,g.toast,195,625,15,'#7a4a1e');ctx.restore();
   }
+  drawPauseButton(ctx,g);
 }
 function drawTitle(ctx,g){
   ctx.fillStyle='rgba(70,35,15,.28)';ctx.fillRect(0,0,W,H);
@@ -846,24 +979,51 @@ if(typeof document!=='undefined'){
   else if(shot==='4'){
     game.startLevel(2);
     var cl=game.clickableSheep();var front=cl[cl.length-1];
-    if(front)game.clickSheep(front.id);
-    for(var si4=0;si4<31;si4++)game.update(0.016); /* refill walk-in, about 0.5s */
+    if(front){
+      /* stage a triple: two matching balls already in the basket, then
+         shear the third so the shot catches the order-done moment */
+      game.tray=[front.color,front.color];
+      game.clickSheep(front.id);
+    }
+    for(var si4=0;si4<14;si4++)game.update(0.016); /* flyer + refill, about 0.22s */
   }
   var tAdv=parseFloat(params.get('t')||'0');
   for(var ti2=0;ti2<tAdv;ti2+=0.016)game.update(Math.min(0.016,tAdv-ti2));
   window.__sheep=game;
   function fit(){
+    /* Fit the 390x844 field into the window, then size the backing
+       store by devicePixelRatio (capped at 2) for crisp sprites/text.
+       All drawing stays in logical coordinates via setTransform, and
+       pointer mapping goes through the CSS rect, so taps stay exact. */
     var scale=Math.min(innerWidth/W,innerHeight/H);
-    var dpr=Math.min(2,window.devicePixelRatio||1);
-    cv.style.width=(W*scale)+'px';cv.style.height=(H*scale)+'px';
-    cv.width=W*dpr;cv.height=H*dpr;
-    ctx.setTransform(dpr,0,0,dpr,0,0);
+    var bs=backingSize(window.devicePixelRatio||1);
+    cv.style.width=(W*scale)+'px';
+    cv.style.height=(H*scale)+'px';
+    if(cv.width!==bs.width)cv.width=bs.width;
+    if(cv.height!==bs.height)cv.height=bs.height;
+    ctx.setTransform(bs.dpr,0,0,bs.dpr,0,0);
+    ctx.imageSmoothingEnabled=true;
+    ctx.imageSmoothingQuality='high';
   }
-  addEventListener('resize',fit);fit();
+  addEventListener('resize',fit);
+  addEventListener('orientationchange',fit);
+  fit();
   function toGame(e){
-    var r=cv.getBoundingClientRect();
-    return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H};
+    return toGameCoords(e.clientX,e.clientY,cv.getBoundingClientRect());
   }
+  /* Keyboard play: Space start/restart, P pause, 1-6 shear front row.
+     preventDefault on Space so the page never scrolls mid-game. */
+  addEventListener('keydown',function(e){
+    if(e.repeat)return;
+    if(e.key===' ')e.preventDefault();
+    game.handleKey(e.key);
+  });
+  /* Switching tabs or locking the phone auto-pauses mid-level, so the
+     flock never stampedes on while the player is away. Resuming is
+     always manual (Resume button or P), never a surprise restart. */
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden)game.setPaused(true,'hidden');
+  });
   cv.addEventListener('pointerdown',function(e){
     e.preventDefault();
     var p=toGame(e),g=game;
@@ -873,7 +1033,13 @@ if(typeof document!=='undefined'){
     }
     if(g.state==='won'){if(Math.abs(p.x-195)<95&&Math.abs(p.y-521)<34)g.startLevel(1);return}
     if(g.state==='lost'){if(Math.abs(p.x-195)<95&&Math.abs(p.y-521)<34)g.startLevel(g.level);return}
+    if(g.paused){
+      /* only the Resume button answers while paused; sheep taps are dead */
+      if(resumeButtonHit(p))g.setPaused(false,'manual');
+      return;
+    }
     if(g.state!=='playing')return;
+    if(pauseButtonHit(p)){g.setPaused(true,'manual');return}
     /* tools */
     var propNames=['shuffle','moveout','swap'];
     for(var i=0;i<3;i++){
