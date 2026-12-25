@@ -10,16 +10,13 @@ const ctx = canvas.getContext("2d");
 
 const game = {
   mode: "title",            // title | playing | paused | finished
-  time: 0,
-  player: createSkier(),
-  flock: spawnFlock(66),
-  quest: createQuestState(),
-  clock: createDuskClock(240),
-  cam: { x: 0, y: 0 },
-  input: { left: false, right: false, tuck: false, brake: false },
+  time: 0, player: createSkier(), flock: spawnFlock(66), quest: createQuestState(), clock: createDuskClock(240),
+  cam: { x: 0, y: 0 }, input: { left: false, right: false, tuck: false, brake: false },
   rally: 0,                 // seconds of wide shear reach after a flip
   showMap: false,
   yarnFlights: [],          // yarn balls arcing from sheep to basket
+  woolParticles: [],        // burst of loose wool the instant shears bite
+  floaters: [],             // "+1 PINK WOOL" rising off a fresh shear
   shotMode: 0,
 };
 
@@ -30,6 +27,8 @@ function resetRun() {
   game.clock = createDuskClock(240);
   game.rally = 0;
   game.yarnFlights = [];
+  game.woolParticles = [];
+  game.floaters = [];
   game.mode = "playing";
 }
 
@@ -50,9 +49,9 @@ function shearAt(x, y, reach) {
   const got = shearNearestSheep(game.flock, x, y, reach);
   if (!got) return false;
   const kind = addYarnToBasket(game.quest, got.color);
+  spawnShearBurst(got.x, got.y, got.color, kind === "needed");
   game.yarnFlights.push({
-    x: got.x, y: got.y - 30, color: got.color, t: 0,
-    needed: kind === "needed",
+    x: got.x, y: got.y - 30, color: got.color, t: 0, needed: kind === "needed",
   });
   if (orderIsComplete(game.quest) && game.quest.messageTimer <= 0) {
     const place = landmarkById(currentOrder(game.quest).deliverTo);
@@ -60,6 +59,37 @@ function shearAt(x, y, reach) {
     game.quest.messageTimer = 2.6;
   }
   return true;
+}
+
+// Shear moment made visible: wool burst + "+1 COLOUR WOOL" floater (shot 2 stages this).
+function spawnShearBurst(x, y, color, needed) {
+  const wool = woolById(color); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2 + (i % 3) * 0.35;
+    const sp = 78 + (i % 5) * 34; game.woolParticles.push({
+      x: x + Math.cos(a) * 18, y: y - 18 + Math.sin(a) * 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.55 - 72,
+      life: 0.95, size: 5.5 + (i % 4) * 2.4, body: i % 3 === 0 ? wool.shade : wool.body,
+    });
+  }
+  game.floaters.push({ x, y: y - 96, life: 1.25, text: needed ? `+1 ${wool.name.toUpperCase()} WOOL` : "+1 WOOL", color: wool.body,
+  });
+}
+
+function updateShearEffects(dt) { for (const pt of game.woolParticles) { pt.life -= dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+    pt.vy += 300 * dt; pt.vx *= Math.pow(0.25, dt);
+  }
+  game.woolParticles = game.woolParticles.filter(pt => pt.life > 0); for (const f of game.floaters) { f.life -= dt; f.y -= 44 * dt; }
+  game.floaters = game.floaters.filter(f => f.life > 0);
+}
+
+function drawShearEffects() { for (const pt of game.woolParticles) { const x = pt.x - game.cam.x, y = pt.y - game.cam.y; ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, pt.life * 1.6)); ctx.fillStyle = pt.body;
+    ctx.beginPath(); ctx.arc(x, y, pt.size, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(x, y, pt.size, 0.5, 2.7); ctx.stroke(); ctx.restore();
+  }
+  for (const f of game.floaters) { const x = f.x - game.cam.x, y = f.y - game.cam.y; ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, f.life * 1.8)); ctx.font = "900 30px system-ui, sans-serif"; ctx.textAlign = "center";
+    ctx.lineWidth = 7; ctx.strokeStyle = "rgba(38,54,78,0.92)"; ctx.strokeText(f.text, x, y); ctx.fillStyle = f.color;
+    ctx.fillText(f.text, x, y); ctx.restore();
+  }
 }
 
 function updateGame(dt) {
@@ -91,6 +121,7 @@ function updateGame(dt) {
     shearAt(p.x, p.y, game.rally > 0 ? 118 : 74);
   }
   tryDeliverOrder(game.quest, p);
+  updateShearEffects(dt);
   for (const f of game.yarnFlights) f.t += dt * 1.7;
   game.yarnFlights = game.yarnFlights.filter(f => f.t < 1);
   updateCamera(dt);
@@ -100,7 +131,7 @@ function updateGame(dt) {
 function drawYarnFlights() {
   for (const f of game.yarnFlights) {
     const sx = f.x - game.cam.x, sy = f.y - game.cam.y;
-    const tx = 120, ty = 96; // toward the order card
+    const tx = 132, ty = 112; // toward the order card basket
     const t = f.t;
     const x = sx + (tx - sx) * t;
     const y = sy + (ty - sy) * t - Math.sin(t * Math.PI) * 120;
@@ -149,24 +180,31 @@ function drawScene(time) {
   const dusk = duskFraction(game.clock);
   drawValley(ctx, game.cam, VIEW, time, dusk);
   // Depth order: landmarks and pines behind, flock and skier sorted by y.
+  const gold = goldenHour(dusk);
   const actors = [];
   for (const pine of PINE_FOREST) {
-    if (inView(pine.x, pine.y, game.cam, VIEW, 140))
-      actors.push({ y: pine.y, draw: () => drawPine(ctx, pine.x - game.cam.x, pine.y - game.cam.y, pine.scale, pine.shade) });
+    if (inView(pine.x, pine.y, game.cam, VIEW, 140)) {
+      // Fake depth: pines lower in frame draw larger, far ones smaller.
+      const depth = 0.82 + Math.max(0, Math.min(1, (pine.y - game.cam.y) / VIEW.h)) * 0.34;
+      actors.push({ y: pine.y, draw: () => drawPine(ctx, pine.x - game.cam.x, pine.y - game.cam.y, pine.scale * depth, pine.shade, gold) });
+    }
+  }
+  for (const pine of FOREGROUND_PINES) {
+    if (inView(pine.x, pine.y, game.cam, VIEW, 320))
+      actors.push({ y: pine.y, draw: () => drawPine(ctx, pine.x - game.cam.x, pine.y - game.cam.y, pine.scale, pine.shade, gold) });
   }
   const order = currentOrder(game.quest);
   for (const sheep of game.flock) {
     const needed = (order.needs[sheep.color] || 0) > basketCount(game.quest, sheep.color);
-    actors.push({ y: sheep.y, draw: () => drawSheep(ctx, sheep, game.cam, needed && game.mode === "playing") });
+    actors.push({ y: sheep.y, draw: () => drawSheep(ctx, sheep, game.cam, needed && game.mode === "playing", gold) });
   }
-  actors.push({ y: game.player.y + 1, draw: () => drawSkier(ctx, game.player, game.cam, time) });
+  actors.push({ y: game.player.y + 1, draw: () => drawSkier(ctx, game.player, game.cam, time, gold) });
   actors.sort((a, b) => a.y - b.y).forEach(a => a.draw());
   if (game.mode === "playing") {
-    drawQuestBeacon(ctx, game.cam, landmarkById(order.deliverTo), time,
-                    orderIsComplete(game.quest));
+    drawQuestBeacon(ctx, game.cam, landmarkById(order.deliverTo), time, orderIsComplete(game.quest));
   }
-  if (dusk > 0.55) { // evening wash, lanterns would come next
-    ctx.fillStyle = `rgba(64,52,110,${(dusk - 0.55) * 0.34})`;
+  if (dusk > 0.72) { // last light: indigo settles, lanterns take over
+    ctx.fillStyle = `rgba(52,48,104,${(dusk - 0.72) * 0.42})`;
     ctx.fillRect(0, 0, VIEW.w, VIEW.h);
   }
 }
@@ -175,6 +213,7 @@ function drawFrame() {
   if (game.mode === "title") { drawTitle(); return; }
   if (game.mode === "finished") { drawFinished(); return; }
   drawScene(game.time);
+  drawShearEffects();
   drawYarnFlights();
   if (!game.showMap) drawOrderCard(ctx, game.quest, game.clock, game.player);
   drawMinimap(ctx, game.player, game.quest, game.showMap);
@@ -257,25 +296,41 @@ function stageShot(n) {
     stageSpray(p, 13);
     game.quest.basket = { pink: 1 };
     game.quest.score = 350;
-    game.clock.left = 196;
+    game.clock.left = 92; // golden hour: warm ridge, long shadows, lit lanterns
     placeFlockNear(2310, 1010, 12);
-    game.cam.x = 2030; game.cam.y = 390; // windmill clear of the minimap
-  } else if (n === 2) {   // Fordbridge: routes from meadow and windmill meet
-                          // at the bridge, signpost at the north bank, the
-                          // festival beacon arrow pointing on south.
-    p.x = 1945; p.y = 1290; p.heading = 1.32; p.vx = 80; p.vy = 325; p.speed = 335;
-    p.carveLean = 0.6;
+    game.cam.x = 2030; game.cam.y = 360; // windmill clear of the minimap
+  } else if (n === 2) {   // Shear burst, open south bank: shorn sheep, wool
+                          // in the air, ringed teal next, river+bridge behind.
+    p.x = 1310; p.y = 1605; p.heading = 0.62; p.vx = 255; p.vy = 185; p.speed = 315;
+    p.carveLean = 0.72;
     stageSpray(p, 11);
-    game.quest.orderIndex = 1; game.quest.basket = { sky: 1, teal: 1 };
-    game.quest.score = 800;
-    game.clock.left = 158;
-    placeFlockNear(1540, 1260, 8);
+    game.quest.orderIndex = 1; game.quest.basket = { sky: 2, teal: 1 };
+    game.quest.score = 900;
+    game.clock.left = 96;
+    placeFlockNear(1130, 1710, 9);
     for (const sheep of game.flock) { // nobody stands on the deck or the skier
       if (Math.abs(sheep.x - RIVER.bridgeX) < 170 && Math.abs(sheep.y - RIVER.y) < 170)
-        sheep.x -= 300;
-      if (Math.hypot(sheep.x - p.x, sheep.y - p.y) < 150) sheep.x -= 220;
+        sheep.x -= 330;
+      if (Math.hypot(sheep.x - p.x, sheep.y - p.y) < 170) sheep.x -= 260;
     }
-    game.cam.x = 1340; game.cam.y = 1120;
+    // The sheep just shorn: crew-cut, burst frozen mid-air, yarn arcing
+    // to the basket. Staged with the same spawnShearBurst live play uses.
+    const shorn = game.flock[0];
+    shorn.x = 1445; shorn.y = 1695; shorn.color = "sky";
+    shorn.shorn = true; shorn.regrow = 26; shorn.facing = 1; shorn.scale = 1.12;
+    const nextTarget = game.flock[1];
+    nextTarget.x = 1225; nextTarget.y = 1745; nextTarget.color = "teal";
+    nextTarget.shorn = false; nextTarget.facing = -1; nextTarget.scale = 1.08;
+    spawnShearBurst(shorn.x, shorn.y, "sky", true);
+    for (const pt of game.woolParticles) { // advance the burst a beat
+      pt.x += pt.vx * 0.3; pt.y += pt.vy * 0.3 + 16;
+    }
+    game.yarnFlights.push({ x: shorn.x, y: shorn.y - 34, color: "sky", t: 0.3, needed: true });
+    for (const sheep of game.flock.slice(2)) { // keep the focal pair clear
+      if (Math.hypot(sheep.x - p.x, sheep.y - p.y) < 190 ||
+          Math.hypot(sheep.x - shorn.x, sheep.y - shorn.y) < 190) sheep.x -= 300;
+    }
+    game.cam.x = 880; game.cam.y = 1240;
   } else if (n === 3) {   // Flip off the barn ramp with a full basket: ramp,
                           // airborne skier, landing ring, and the delivery
                           // beacon burning over Shearhaven Barn village.
@@ -284,7 +339,7 @@ function stageShot(n) {
     game.quest.basket = { pink: 2, yellow: 1 };
     game.quest.score = 950;
     game.yarnFlights.push({ x: 980, y: 1860, color: "yellow", t: 0.25, needed: true });
-    game.clock.left = 176;
+game.clock.left = 122;
     placeFlockNear(900, 1980, 10);
     for (const sheep of game.flock) { // sheep graze yards, never rooftops
       if (Math.abs(sheep.x - 1180) < 200 && sheep.y > 1860) sheep.x -= 340;

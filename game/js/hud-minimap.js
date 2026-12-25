@@ -9,53 +9,48 @@ function roundedPanel(ctx, x, y, w, h, r, fill) {
 }
 
 function drawOrderCard(ctx, quest, clock, player) {
-  const order = currentOrder(quest);
-  const place = landmarkById(order.deliverTo);
-  const dist = player
+  const order = currentOrder(quest); const place = landmarkById(order.deliverTo); const dist = player
     ? Math.round(Math.hypot(player.x - place.x, player.y - place.y) / 2 / 10) * 10
     : 0;
-  roundedPanel(ctx, 18, 16, 352, 118, 16, "rgba(255,252,244,0.94)");
-  ctx.strokeStyle = "rgba(120,90,50,0.35)"; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(18, 16, 352, 118, 16); ctx.stroke();
-  ctx.fillStyle = "#33415c";
-  ctx.font = "bold 21px system-ui, sans-serif"; ctx.textAlign = "left";
-  ctx.fillText(order.title, 36, 46);
-  // Order chain progress: this delivery is one leg of a valley-wide run.
-  ctx.font = "bold 13px system-ui, sans-serif"; ctx.fillStyle = "#b06a1e";
-  ctx.textAlign = "right";
-  ctx.fillText(`ORDER ${Math.min(quest.orderIndex + 1, ORDER_BOOK.length)}/${ORDER_BOOK.length}`, 354, 46);
-  ctx.textAlign = "left";
-  ctx.font = "600 15.5px system-ui, sans-serif"; ctx.fillStyle = "#6b7a90";
-  const shortPlace = place.label.replace("Shearhaven ", "");
-  ctx.fillText(orderIsComplete(quest)
+  // Big-type system proof: readable shrunk to a cover thumbnail.
+  roundedPanel(ctx, 18, 16, 396, 156, 18, "rgba(255,252,244,0.95)"); ctx.strokeStyle = "rgba(120,90,50,0.35)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(18, 16, 396, 156, 18); ctx.stroke(); ctx.fillStyle = "#33415c";
+  ctx.font = "900 25px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.fillText(order.title, 38, 50);
+  ctx.font = "900 16px system-ui, sans-serif"; ctx.fillStyle = "#b06a1e"; ctx.textAlign = "right";
+  ctx.fillText(`ORDER ${Math.min(quest.orderIndex + 1, ORDER_BOOK.length)}/${ORDER_BOOK.length}`, 394, 50);
+  ctx.textAlign = "left"; ctx.font = "700 17.5px system-ui, sans-serif"; ctx.fillStyle = "#5a6b82";
+  const shortPlace = place.label.replace("Shearhaven ", ""); ctx.fillText(orderIsComplete(quest)
     ? `Deliver to ${shortPlace} · ${dist}m →`
-    : `Shear ringed sheep → ${shortPlace} · ${dist}m`, 36, 70);
-  // Needed colours as yarn balls with counts.
-  let x = 52;
-  for (const [color, count] of Object.entries(order.needs)) {
-    const wool = woolById(color);
-    const have = Math.min(count, basketCount(quest, color));
-    ctx.fillStyle = wool.body;
-    ctx.beginPath(); ctx.arc(x, 102, 17, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = wool.shade; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(x, 102, 11, 0.4, 2.4); ctx.stroke();
-    ctx.beginPath(); ctx.arc(x, 102, 6, 2.2, 4.6); ctx.stroke();
-    ctx.fillStyle = have >= count ? "#2a9687" : "#33415c";
-    ctx.font = "bold 19px system-ui, sans-serif";
-    ctx.fillText(`${have}/${count}`, x + 22, 109);
-    x += 104;
+    : `Shear ringed sheep → ${shortPlace} · ${dist}m`, 38, 78);
+  // Needed colours as big yarn balls, counts, and a tick when filled.
+  let x = 58; for (const [color, count] of Object.entries(order.needs)) { const wool = woolById(color);
+    const have = Math.min(count, basketCount(quest, color)); const done = have >= count; ctx.fillStyle = wool.body;
+    ctx.beginPath(); ctx.arc(x, 112, 20, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = wool.shade; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, 112, 13, 0.4, 2.4); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, 112, 7, 2.2, 4.6); ctx.stroke(); ctx.fillStyle = done ? "#1e8a72" : "#33415c";
+    ctx.font = "900 23px system-ui, sans-serif"; ctx.fillText(done ? `${have}/${count} ✓` : `${have}/${count}`, x + 26, 120); x += 118;
   }
-  // Dusk clock bar under the card.
-  roundedPanel(ctx, 18, 142, 352, 16, 8, "rgba(38,54,78,0.55)");
-  const frac = Math.max(0, clock.left / clock.total);
-  const grad = ctx.createLinearGradient(18, 0, 370, 0);
-  grad.addColorStop(0, "#f6cf4b"); grad.addColorStop(1, "#e4574d");
-  roundedPanel(ctx, 18, 142, 352 * frac, 16, 8, grad);
-  ctx.fillStyle = "#ffffff"; ctx.font = "bold 13px system-ui, sans-serif";
-  ctx.fillText(`DUSK ${Math.ceil(clock.left)}s`, 28, 155);
-  ctx.textAlign = "right";
-  ctx.fillText(`SCORE ${quest.score}`, 360, 155);
-  ctx.textAlign = "left";
+  // Basket slots: one per yarn needed, filled in colour order.
+  ctx.fillStyle = "#8a6a3a"; ctx.font = "900 14px system-ui, sans-serif"; ctx.fillText("BASKET", 38, 156);
+  const slotColors = []; for (const [color, count] of Object.entries(order.needs))
+    for (let i = 0; i < count; i++)
+      slotColors.push(i < basketCount(quest, color) ? woolById(color) : null); slotColors.forEach((wool, i) => {
+    const sx = 132 + i * 38; if (wool) { ctx.fillStyle = wool.body; ctx.beginPath(); ctx.arc(sx, 150, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = wool.shade; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(sx, 150, 9, 0.4, 2.6); ctx.stroke();
+    } else { ctx.strokeStyle = "rgba(120,90,50,0.55)"; ctx.lineWidth = 2.5; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.arc(sx, 150, 15, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }); const filled = slotColors.filter(Boolean).length;
+  ctx.fillStyle = "#33415c"; ctx.font = "900 19px system-ui, sans-serif"; ctx.textAlign = "right";
+  ctx.fillText(`${filled}/${slotColors.length}`, 394, 157); ctx.textAlign = "left";
+  // Dusk clock bar under the card, sun sliding toward the festival red.
+  roundedPanel(ctx, 18, 180, 396, 24, 12, "rgba(38,54,78,0.60)");
+  const frac = Math.max(0, clock.left / clock.total); const grad = ctx.createLinearGradient(18, 0, 414, 0);
+  grad.addColorStop(0, "#f6cf4b"); grad.addColorStop(0.6, "#f08c2e"); grad.addColorStop(1, "#e4574d");
+  if (frac > 0.01) roundedPanel(ctx, 18, 180, Math.max(24, 396 * frac), 24, 12, grad);
+  const mm = Math.floor(clock.left / 60); const ss = String(Math.min(59, Math.ceil(clock.left % 60))).padStart(2, "0");
+  ctx.fillStyle = "#ffffff"; ctx.font = "900 16.5px system-ui, sans-serif"; ctx.fillText(`☀ DUSK ${mm}:${ss}`, 30, 197);
+  ctx.textAlign = "right"; ctx.fillText(`SCORE ${quest.score}`, 402, 197); ctx.textAlign = "left";
 }
 
 // Tiny white glyphs inside the big-map dots, one per landmark kind, so
@@ -144,12 +139,11 @@ function drawMinimap(ctx, player, quest, big) {
     ctx.stroke();
   }
   if (big) { // named routes: choosing a road is choosing a destination
-    ctx.font = "bold 14px system-ui, sans-serif"; ctx.textAlign = "center";
+    ctx.font = "bold 15.5px system-ui, sans-serif"; ctx.textAlign = "center";
     const routeLabels = [
       ["Summit Run", 1610, 1010], ["Pine Traverse", 1040, 690],
       ["Windmill Drop", 2400, 405], ["Meadow Link", 1460, 1215],
-      ["Bridge Road", 2160, 1870], ["Barn Return", 1780, 2300],
-    ];
+      ["Bridge Road", 2160, 1870], ["Barn Return", 1780, 2300], ];
     for (const [label, px, py] of routeLabels) {
       const lx = x0 + px * sx, ly = y0 + py * sy;
       const tw = ctx.measureText(label).width + 14;
@@ -201,6 +195,18 @@ function drawMinimap(ctx, player, quest, big) {
   ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
   ctx.restore();
   ctx.restore();
+  if (big) { // legend strip under the map: four glyphs, no small print
+    const ly = y0 + h + 26; roundedPanel(ctx, x0 + 60, ly - 22, w - 120, 38, 19, "rgba(38,54,78,0.85)");
+    ctx.font = "bold 16px system-ui, sans-serif"; ctx.textAlign = "left"; let lx = x0 + 92; ctx.strokeStyle = "#f08c2e"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(lx, ly - 3, 9, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "#ffffff"; ctx.fillText("Delivery", lx + 16, ly + 3); lx += 128;
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(lx - 14, ly - 3); ctx.lineTo(lx + 14, ly - 3); ctx.stroke();
+    ctx.fillText("Ski route", lx + 22, ly + 3); lx += 142; ctx.fillStyle = "#7fc4e8"; ctx.fillRect(lx - 16, ly - 9, 32, 12);
+    ctx.fillStyle = "#ffffff"; ctx.fillText("River · Fordbridge", lx + 24, ly + 3); lx += 212; ctx.fillStyle = "#d94f3d";
+    ctx.beginPath(); ctx.moveTo(lx + 11, ly - 3); ctx.lineTo(lx - 8, ly + 5); ctx.lineTo(lx - 8, ly - 11);
+    ctx.closePath(); ctx.fill(); ctx.fillStyle = "#ffffff"; ctx.fillText("You", lx + 18, ly + 3);
+  }
   // Label sits inside the panel so it can never clip off-screen.
   ctx.font = "bold 14px system-ui, sans-serif"; ctx.textAlign = "left";
   const label = big ? "SHEARHAVEN VALLEY — M to close" : "M  MAP";
@@ -246,9 +252,9 @@ function drawCenterMessage(ctx, quest) {
   ctx.save();
   ctx.font = "bold 34px system-ui, sans-serif"; ctx.textAlign = "center";
   const w = ctx.measureText(quest.message).width + 56;
-  roundedPanel(ctx, (1280 - w) / 2, 96, w, 58, 29, "rgba(38,54,78,0.85)");
+  roundedPanel(ctx, (1280 - w) / 2, 222, w, 58, 29, "rgba(38,54,78,0.85)");
   ctx.fillStyle = "#ffffff";
-  ctx.fillText(quest.message, 640, 135);
+  ctx.fillText(quest.message, 640, 261);
   ctx.restore();
 }
 

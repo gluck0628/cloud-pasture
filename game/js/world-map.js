@@ -72,6 +72,16 @@ function seededScatter(count, seed, avoid) {
   return items;
 }
 
+// Oversized foreground pines near the Windmill Drop fork: dark framing
+// silhouettes that give the cover view depth. Pure scenery, no collision,
+// drawn in y order with the actors so the skier can pass behind them.
+const FOREGROUND_PINES = [
+  { x: 2065, y: 800, scale: 2.45, shade: 0.92 },
+  { x: 2135, y: 1140, scale: 2.1, shade: 0.85 },
+  { x: 3250, y: 1020, scale: 2.35, shade: 0.95 },
+  { x: 760, y: 1980, scale: 2.2, shade: 0.9 },
+];
+
 const LANDMARK_CLEARINGS = LANDMARKS.map(l => ({ x: l.x, y: l.y, r: 210 }));
 const PINE_FOREST = seededScatter(240, 20261224, LANDMARK_CLEARINGS);
 const SNOW_ROCKS = seededScatter(90, 987654, LANDMARK_CLEARINGS);
