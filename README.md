@@ -13,9 +13,13 @@ Six named ski routes link seven landmarks across one continuous valley:
 the Windmill Drop and Meadow Link funnel onto the Fordbridge deck, the
 Summit Run fords the river slowly, and lantern posts, wooden signposts
 and a festival-light beacon over your delivery point keep navigation a
-choice between destinations. Cottages, fences and hay bales make the
-landmarks lived-in hamlets under the northern snow peaks, and the valley
-map (M) mirrors the same terrain, routes and quest line.
+choice between destinations. Sixty-six shearable sheep in six wool
+colours graze six grounds; every shear bursts loose wool and flies a
+yarn ball into the basket slots on the order card. As the dusk clock
+runs down the valley turns golden — low sun over the northern ridge,
+long shadows, lanterns lit — while ambient skiers ride the routes,
+villagers walk the hamlets and a farm dog circles the barn. The valley
+map (M) mirrors the same terrain, routes, landmarks and quest line.
 
 Desktop keyboard and mouse: A/D or arrows carve, W tucks, S brakes,
 SPACE jumps (hold A/D in the air to flip), E or click shears, M opens the
